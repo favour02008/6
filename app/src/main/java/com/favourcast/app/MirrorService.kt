@@ -93,14 +93,14 @@ class MirrorService : Service() {
                 } catch (_: Exception) {
                 } finally { image.close() }
             }, null)
+            projection?.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() { stopCapture(); stopSelf() }
+            }, null)
             display = projection?.createVirtualDisplay(
                 "FavourCast", width, height, resources.displayMetrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, null
             )
             server = MjpegServer().also { it.start() }
-            projection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() { stopCapture(); stopSelf() }
-            }, null)
         } catch (_: Exception) {
             stopCapture()
             stopSelf()
