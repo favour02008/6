@@ -5,7 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
-import android.graphics.ImageFormat
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
@@ -13,8 +15,6 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
-import android.util.DisplayMetrics
-import android.view.WindowManager
 import java.io.BufferedOutputStream
 import java.net.ServerSocket
 import java.net.Socket
@@ -41,11 +41,16 @@ class MirrorService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_START) {
-            startForeground(7, makeNotification())
+            val notification = makeNotification()
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(7, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(7, notification)
+            }
             val code = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
             val data = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
                 else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_RESULT_DATA)
-            if (data != null) startCapture(code, data)
+            if (data != null) startCapture(code, data) else { stopSelf(); }
         }
         return START_NOT_STICKY
     }
@@ -53,10 +58,11 @@ class MirrorService : Service() {
     private fun makeNotification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Screen mirroring", NotificationManager.IMPORTANCE_LOW))
-        return if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("Favour Cast is mirroring").setContentText("Your screen is being shared on your local Wi-Fi.")
-            .setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).build()
-        else Notification.Builder(this).setContentTitle("Favour Cast is mirroring").setSmallIcon(android.R.drawable.ic_menu_view).build()
+        return Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("Favour Cast is mirroring")
+            .setContentText("Your screen is being shared on your local Wi-Fi.")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setOngoing(true).build()
     }
 
     private fun startCapture(resultCode: Int, data: Intent) {
@@ -65,14 +71,26 @@ class MirrorService : Service() {
             projection = manager.getMediaProjection(resultCode, data)
             val width = 960
             val height = 540
-            reader = ImageReader.newInstance(width, height, ImageFormat.JPEG, 2)
+            reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader?.setOnImageAvailableListener({ source ->
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
-                    val buffer = image.planes[0].buffer
-                    val bytes = ByteArray(buffer.remaining())
-                    buffer.get(bytes)
-                    server?.latestFrame?.set(bytes)
+                    val plane = image.planes[0]
+                    val buffer = plane.buffer
+                    val pixelStride = plane.pixelStride
+                    val rowStride = plane.rowStride
+                    val rowPadding = rowStride - pixelStride * width
+                    val paddedWidth = width + rowPadding / pixelStride
+                    val bitmap = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
+                    bitmap.copyPixelsFromBuffer(buffer)
+                    val cropped = if (paddedWidth != width) Bitmap.createBitmap(bitmap, 0, 0, width, height) else bitmap
+                    val stream = java.io.ByteArrayOutputStream()
+                    cropped.compress(Bitmap.CompressFormat.JPEG, 65, stream)
+                    server?.latestFrame?.set(stream.toByteArray())
+                    if (cropped !== bitmap) cropped.recycle()
+                    bitmap.recycle()
+                    stream.close()
+                } catch (_: Exception) {
                 } finally { image.close() }
             }, null)
             display = projection?.createVirtualDisplay(
@@ -124,7 +142,6 @@ class MirrorService : Service() {
 
         private fun handle(client: Socket) {
             try {
-                client.soTimeout = 0
                 val input = client.getInputStream()
                 val request = ByteArray(2048)
                 val count = input.read(request)
