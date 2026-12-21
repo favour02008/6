@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
-import android.net.wifi.WifiManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,9 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -69,8 +73,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FavourCastScreen(tvUrl: String, onStart: () -> Unit, onStop: () -> Unit) {
     var mirroring by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    val discoveredTvs = remember { mutableStateListOf<TvDevice>() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val bg = Color(0xFF080B16)
     val card = Color(0xFF151B2D)
+
+    suspend fun scanForTvs() {
+        scanning = true
+        val results = withContext(Dispatchers.IO) { TvDiscovery.scan(context) }
+        discoveredTvs.clear()
+        discoveredTvs.addAll(results)
+        scanning = false
+    }
+
+    LaunchedEffect(Unit) {
+        scanForTvs()
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF8B7CFF), secondary = Color(0xFF39D7E8), background = bg)) {
         Column(
             Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF17133A), bg, Color(0xFF080B16))))
@@ -98,7 +119,7 @@ private fun FavourCastScreen(tvUrl: String, onStart: () -> Unit, onStop: () -> U
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(if (mirroring) "You're sharing" else "Ready to connect?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                            Text(if (mirroring) "Keep this app running while you mirror." else "Mirror your Android screen to your LG TV.", color = Color(0xFFB7B9D0), fontSize = 13.sp)
+                            Text(if (mirroring) "Keep this app running while you mirror." else "Find your TV and mirror your Android screen.", color = Color(0xFFB7B9D0), fontSize = 13.sp)
                         }
                         Icon(Icons.Default.Monitor, null, tint = Color(0xFF8B7CFF), modifier = Modifier.size(46.dp))
                     }
@@ -117,25 +138,54 @@ private fun FavourCastScreen(tvUrl: String, onStart: () -> Unit, onStop: () -> U
             }
 
             Surface(color = card, shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("CONNECT YOUR LG TV", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("1. Connect your phone and TV to the same Wi-Fi.", color = Color(0xFFB7B9D0), fontSize = 13.sp)
-                    Text("2. Open the web browser on your LG TV.", color = Color(0xFFB7B9D0), fontSize = 13.sp)
-                    Text("3. Enter this address:", color = Color(0xFFB7B9D0), fontSize = 13.sp)
-                    Surface(color = Color(0xFF0B1020), shape = RoundedCornerShape(12.dp)) {
-                        Text(tvUrl, color = Color(0xFF63D9E8), modifier = Modifier.fillMaxWidth().padding(13.dp), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("TVs ON YOUR WI-FI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(
+                                if (scanning) "Searching your local network…" else "${discoveredTvs.size} compatible device(s) found",
+                                color = Color(0xFF9EA8D0), fontSize = 12.sp
+                            )
+                        }
+                        IconButton(onClick = { scope.launch { scanForTvs() } }, enabled = !scanning) {
+                            if (scanning) CircularProgressIndicator(modifier = Modifier.size(21.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Default.Refresh, contentDescription = "Scan again", tint = Color(0xFF63D9E8))
+                        }
                     }
-                    Text("Start mirroring first, then open the address on your TV.", color = Color(0xFF929BB8), fontSize = 11.sp)
+
+                    if (discoveredTvs.isEmpty() && !scanning) {
+                        Text("No compatible TVs found yet. Make sure your TV is switched on and connected to the same Wi-Fi, then scan again.", color = Color(0xFFB7B9D0), fontSize = 13.sp)
+                    }
+                    discoveredTvs.forEach { tv ->
+                        Surface(color = Color(0xFF0B1020), shape = RoundedCornerShape(15.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Monitor, null, tint = Color(0xFF63D9E8), modifier = Modifier.size(28.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(tv.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(
+                                        listOf(tv.manufacturer, tv.model).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { tv.address },
+                                        color = Color(0xFF9EA8D0), fontSize = 11.sp
+                                    )
+                                }
+                                Text("FOUND", color = Color(0xFF67E8D5), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Text("Discovery currently finds TVs and media devices that advertise DLNA / UPnP on your local network.", color = Color(0xFF929BB8), fontSize = 10.sp)
                 }
             }
 
             Surface(color = card, shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("COMING NEXT", color = Color.White, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Cast, null, tint = Color(0xFF8B7CFF)); Spacer(Modifier.width(9.dp)); Text("Photo, video and music casting", color = Color(0xFFB7B9D0), fontSize = 13.sp) }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Monitor, null, tint = Color(0xFF8B7CFF)); Spacer(Modifier.width(9.dp)); Text("TV discovery and connection history", color = Color(0xFFB7B9D0), fontSize = 13.sp) }
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("SCREEN MIRRORING ADDRESS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("For TVs that do not support direct receiver control, open this address in the TV's web browser after starting mirroring:", color = Color(0xFFB7B9D0), fontSize = 12.sp)
+                    Surface(color = Color(0xFF0B1020), shape = RoundedCornerShape(12.dp)) {
+                        Text(tvUrl, color = Color(0xFF63D9E8), modifier = Modifier.fillMaxWidth().padding(13.dp), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
                 }
             }
+
             Text("Favour Cast • Local Wi-Fi only • Your permission, every session", color = Color(0xFF707995), fontSize = 10.sp)
         }
     }
