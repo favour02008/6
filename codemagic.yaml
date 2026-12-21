@@ -1,0 +1,13 @@
+workflows:
+  android-debug:
+    name: Favour Cast Android
+    max_build_duration: 60
+    instance_type: linux_x2
+    environment:
+      java: 17
+    scripts:
+      - name: Build debug APK
+        script: |
+          gradle assembleDebug
+    artifacts:
+      - app/build/outputs/**/*.apk
