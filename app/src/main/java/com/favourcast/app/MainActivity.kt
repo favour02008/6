@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,6 +38,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 
 class MainActivity : ComponentActivity() {
+    private var pendingTv: TvDevice? = null
     private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val service = Intent(this, MirrorService::class.java).apply {
@@ -43,6 +47,15 @@ class MainActivity : ComponentActivity() {
                 putExtra(MirrorService.EXTRA_RESULT_DATA, result.data)
             }
             startForegroundService(service)
+            pendingTv?.let { tv ->
+                lifecycleScope.launch {
+                    delay(1_200)
+                    val launched = withContext(Dispatchers.IO) {
+                        LgWebOsRemote.openBrowser(tv.address, "http://\${localIpv4()}:8080/tv")
+                    }
+                    Toast.makeText(this@MainActivity, if (launched) "Connecting to \$\{tv.name}. Approve the connection on your TV if asked." else "Screen sharing started. Your TV may need to accept Favour Cast or open its browser manually.", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -51,7 +64,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             FavourCastScreen(
                 tvUrl = "http://${localIpv4()}:8080/tv",
-                onStart = {
+                onStart = { tv ->
+                    pendingTv = tv
                     val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                     captureLauncher.launch(manager.createScreenCaptureIntent())
                 },
@@ -71,7 +85,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun FavourCastScreen(tvUrl: String, onStart: () -> Unit, onStop: () -> Unit) {
+private fun FavourCastScreen(tvUrl: String, onStart: (TvDevice) -> Unit, onStop: () -> Unit) {
     var mirroring by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     val discoveredTvs = remember { mutableStateListOf<TvDevice>() }
@@ -124,7 +138,8 @@ private fun FavourCastScreen(tvUrl: String, onStart: () -> Unit, onStop: () -> U
                         Icon(Icons.Default.Monitor, null, tint = Color(0xFF8B7CFF), modifier = Modifier.size(46.dp))
                     }
                     Button(
-                        onClick = { if (mirroring) { onStop(); mirroring = false } else { onStart(); mirroring = true } },
+                        onClick = { if (mirroring) { onStop(); mirroring = false } else { discoveredTvs.firstOrNull()?.let { onStart(it); mirroring = true } } },
+                        enabled = mirroring || discoveredTvs.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().height(54.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = if (mirroring) Color(0xFF9B344F) else Color(0xFF7060E8)),
                         shape = RoundedCornerShape(16.dp)
@@ -168,18 +183,20 @@ private fun FavourCastScreen(tvUrl: String, onStart: () -> Unit, onStop: () -> U
                                         color = Color(0xFF9EA8D0), fontSize = 11.sp
                                     )
                                 }
-                                Text("FOUND", color = Color(0xFF67E8D5), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { onStart(tv); mirroring = true }) {
+                                    Text("CONNECT", color = Color(0xFF67E8D5), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                }
                             }
                         }
                     }
-                    Text("Discovery currently finds TVs and media devices that advertise DLNA / UPnP on your local network.", color = Color(0xFF929BB8), fontSize = 10.sp)
+                    Text("Favour Cast will try to open the receiver on supported LG webOS TVs. The TV may ask you to approve the connection. Discovery alone does not guarantee every TV supports remote browser launch.", color = Color(0xFF929BB8), fontSize = 10.sp)
                 }
             }
 
             Surface(color = card, shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("SCREEN MIRRORING ADDRESS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("For TVs that do not support direct receiver control, open this address in the TV's web browser after starting mirroring:", color = Color(0xFFB7B9D0), fontSize = 12.sp)
+                    Text("Fallback address: if your TV does not allow remote browser launch, you can still open this address manually after starting mirroring:", color = Color(0xFFB7B9D0), fontSize = 12.sp)
                     Surface(color = Color(0xFF0B1020), shape = RoundedCornerShape(12.dp)) {
                         Text(tvUrl, color = Color(0xFF63D9E8), modifier = Modifier.fillMaxWidth().padding(13.dp), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
