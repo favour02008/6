@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.widget.Toast
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import android.os.Bundle
@@ -39,6 +41,13 @@ import java.net.NetworkInterface
 
 class MainActivity : ComponentActivity() {
     private var pendingTv: TvDevice? = null
+    private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchScreenCapture() else Toast.makeText(this, "Audio permission declined. Screen video can still be shared.", Toast.LENGTH_LONG).show()
+    }
+    private fun launchScreenCapture() {
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        captureLauncher.launch(manager.createScreenCaptureIntent())
+    }
     private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val service = Intent(this, MirrorService::class.java).apply {
@@ -66,8 +75,7 @@ class MainActivity : ComponentActivity() {
                 tvUrl = "http://${localIpv4()}:8080/tv",
                 onStart = { tv ->
                     pendingTv = tv
-                    val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                    captureLauncher.launch(manager.createScreenCaptureIntent())
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchScreenCapture() else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
                 },
                 onStop = { startService(Intent(this, MirrorService::class.java).setAction(MirrorService.ACTION_STOP)) }
             )
