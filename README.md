@@ -1,25 +1,20 @@
 # Favour Cast
 
-Favour Cast is an Android screen-mirroring starter project for LG Smart TVs on the same Wi-Fi network.
+Favour Cast is an Android screen-sharing prototype for TVs on the same local Wi-Fi network, with a best-effort one-tap connection attempt for LG webOS TVs.
 
-## How the first version works
-1. Install and open the Android app.
-2. Tap **Start screen mirroring** and approve Android's system screen-capture prompt.
-3. On the LG TV, open its web browser and visit the phone address shown in the app, ending in `:8080/tv`.
-4. Keep both devices on the same Wi-Fi. Tap **Stop mirroring** when finished.
+## Connect
+1. Turn on the TV and connect it and the Android device to the same Wi-Fi network.
+2. Open Favour Cast. It automatically searches for DLNA / UPnP devices and displays the names it can identify.
+3. Tap **Connect** beside your TV.
+4. Approve Android's screen-capture prompt. On supported LG webOS TVs, Favour Cast also attempts to open the TV browser to the phone's local receiver address. The TV may ask you to approve the app's remote connection.
+5. If remote browser launch is not supported or is declined, use the fallback address displayed in the app.
 
-This version streams a live, reduced-resolution MJPEG preview over the local network. It does not save a recording. Android may block protected video and some apps from being captured. Screen capture always requires the user's explicit system permission.
+## Important compatibility notes
+- Automatic discovery identifies DLNA / UPnP devices. This does not prove that a TV supports remote browser launch.
+- Remote browser launch uses LG webOS's local SSAP WebSocket interface and is best-effort. Firmware, network isolation, TV settings, and pairing approval can prevent it from working.
+- The current receiver streams screen video as MJPEG. **System audio is not streamed in this version.**
+- Android always requires the user to approve screen capture. Protected video and some apps may block capture.
+- This is not native Miracast and does not guarantee compatibility with every LG or other-brand TV.
 
 ## Build
 Open this repository in CodeMagic as an Android project. The workflow runs `gradle assembleDebug` and collects `app/build/outputs/**/*.apk`.
-
-## Requirements
-- Android 8.0+ phone
-- LG Smart TV with a web browser that can display MJPEG streams
-- Both devices connected to the same local Wi-Fi network
-
-## Current limitations
-- TV discovery is manual: enter the URL displayed by the phone in the TV browser.
-- MJPEG is a compatibility-first prototype; expect more network usage and latency than a hardware casting protocol.
-- Audio is not streamed in this first version.
-- The TV browser must support multipart MJPEG. Compatibility varies by webOS/TV model.
