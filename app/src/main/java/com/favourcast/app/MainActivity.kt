@@ -148,7 +148,7 @@ private fun FavourCastScreen(tvUrl: String, onStart: (TvDevice) -> Unit, onStop:
                         Spacer(Modifier.width(8.dp))
                         Text(if (mirroring) "Stop mirroring" else "Start screen mirroring", fontWeight = FontWeight.Bold)
                     }
-                    Text("Android will ask you to approve screen capture before sharing begins.", color = Color(0xFF929BB8), fontSize = 11.sp)
+                    Text("Approve Android screen capture to begin. This version streams screen video only; system audio is not included yet.", color = Color(0xFF929BB8), fontSize = 11.sp)
                 }
             }
 
