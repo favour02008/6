@@ -1,20 +1,20 @@
 # Favour Cast
 
-Favour Cast is an Android screen-sharing prototype for TVs on the same local Wi-Fi network, with a best-effort one-tap connection attempt for LG webOS TVs.
+Android screen mirroring to TVs on the same local Wi-Fi network, with best-effort LG webOS remote browser launch.
 
 ## Connect
-1. Turn on the TV and connect it and the Android device to the same Wi-Fi network.
-2. Open Favour Cast. It automatically searches for DLNA / UPnP devices and displays the names it can identify.
-3. Tap **Connect** beside your TV.
-4. Approve Android's screen-capture prompt. On supported LG webOS TVs, Favour Cast also attempts to open the TV browser to the phone's local receiver address. The TV may ask you to approve the app's remote connection.
-5. If remote browser launch is not supported or is declined, use the fallback address displayed in the app.
+1. Connect the phone/tablet and TV to the same Wi-Fi.
+2. Open Favour Cast and select your discovered TV.
+3. Allow Android screen capture and the audio permission request.
+4. Favour Cast attempts to open the TV browser receiver automatically on supported LG webOS TVs.
 
-## Important compatibility notes
-- Automatic discovery identifies DLNA / UPnP devices. This does not prove that a TV supports remote browser launch.
-- Remote browser launch uses LG webOS's local SSAP WebSocket interface and is best-effort. Firmware, network isolation, TV settings, and pairing approval can prevent it from working.
-- The current receiver streams screen video as MJPEG. **System audio is not streamed in this version.**
-- Android always requires the user to approve screen capture. Protected video and some apps may block capture.
-- This is not native Miracast and does not guarantee compatibility with every LG or other-brand TV.
+## Audio and compatibility
+- Audio capture uses Android AudioPlaybackCapture (Android 10/API 29 or newer) and requires the user to grant RECORD_AUDIO permission.
+- Android only allows playback capture from apps that permit it. Some apps, protected media, calls, and certain audio usages cannot be captured.
+- The receiver plays captured PCM audio in the TV browser. Browser autoplay policies or TV browser support may require user interaction and can affect playback.
+- Older Android versions can continue screen video mirroring but do not support this audio capture path.
+- Screen capture permission is required for every session.
+- LG webOS remote launch is best-effort and may require pairing approval.
 
 ## Build
-Open this repository in CodeMagic as an Android project. The workflow runs `gradle assembleDebug` and collects `app/build/outputs/**/*.apk`.
+Open this repository in CodeMagic as an Android project and build the debug APK using the repository workflow.
