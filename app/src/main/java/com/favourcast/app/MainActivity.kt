@@ -51,9 +51,9 @@ class MainActivity : ComponentActivity() {
                 lifecycleScope.launch {
                     delay(1_200)
                     val launched = withContext(Dispatchers.IO) {
-                        LgWebOsRemote.openBrowser(tv.address, "http://\${localIpv4()}:8080/tv")
+                        LgWebOsRemote.openBrowser(tv.address, "http://${localIpv4()}:8080/tv")
                     }
-                    Toast.makeText(this@MainActivity, if (launched) "Connecting to \$\{tv.name}. Approve the connection on your TV if asked." else "Screen sharing started. Your TV may need to accept Favour Cast or open its browser manually.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, if (launched) "Connecting to ${tv.name}. Approve the connection on your TV if asked." else "Screen sharing started. Your TV may need to accept Favour Cast or open its browser manually.", Toast.LENGTH_LONG).show()
                 }
             }
         }
