@@ -11,6 +11,12 @@ import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
+import android.media.AudioRecord
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioAttributes
+import android.content.pm.PackageManager
+import android.Manifest
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -33,6 +39,8 @@ class MirrorService : Service() {
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
     private var server: MjpegServer? = null
+    private var audioRecord: AudioRecord? = null
+    @Volatile private var audioRunning = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -101,13 +109,42 @@ class MirrorService : Service() {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, null
             )
             server = MjpegServer().also { it.start() }
+            startAudioCapture()
         } catch (_: Exception) {
             stopCapture()
             stopSelf()
         }
     }
 
+    private fun startAudioCapture() {
+        if (Build.VERSION.SDK_INT < 29 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        try {
+            val config = AudioPlaybackCaptureConfiguration.Builder(projection!!)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME).build()
+            val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
+            val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val record = AudioRecord.Builder().setAudioFormat(format).setBufferSizeInBytes(maxOf(min, 4096))
+                .setAudioPlaybackCaptureConfig(config).build()
+            audioRecord = record
+            record.startRecording()
+            audioRunning = true
+            Thread {
+                val buffer = ByteArray(2048)
+                while (audioRunning) {
+                    val count = try { record.read(buffer, 0, buffer.size) } catch (_: Exception) { -1 }
+                    if (count > 0) server?.latestAudio?.set(buffer.copyOf(count)) else Thread.sleep(10)
+                }
+            }.start()
+        } catch (_: Exception) { try { audioRecord?.release() } catch (_: Exception) {}; audioRecord = null }
+    }
+
     private fun stopCapture() {
+        audioRunning = false
+        try { audioRecord?.stop() } catch (_: Exception) {}
+        try { audioRecord?.release() } catch (_: Exception) {}
+        audioRecord = null
         try { display?.release() } catch (_: Exception) {}
         display = null
         try { reader?.close() } catch (_: Exception) {}
@@ -124,6 +161,7 @@ class MirrorService : Service() {
 
     private inner class MjpegServer {
         val latestFrame = AtomicReference<ByteArray?>(null)
+        val latestAudio = AtomicReference<ByteArray?>(null)
         @Volatile private var running = false
         private var socket: ServerSocket? = null
 
@@ -147,7 +185,14 @@ class MirrorService : Service() {
                 val count = input.read(request)
                 val line = if (count > 0) String(request, 0, count).lineSequence().firstOrNull().orEmpty() else ""
                 val out = BufferedOutputStream(client.getOutputStream())
-                if (line.contains("/tv")) {
+                if (line.contains("/audio.pcm")) {
+                    out.write("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".toByteArray()); out.flush()
+                    while (running && !client.isClosed) {
+                        val audio = latestAudio.get()
+                        if (audio != null) { out.write(audio); out.flush() }
+                        Thread.sleep(20)
+                    }
+                } else if (line.contains("/tv")) {
                     val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Favour Cast</title><style>body{margin:0;background:#080b16;color:white;font:20px Arial;text-align:center}header{padding:22px;color:#bcb4ff;font-weight:bold}img{width:100vw;height:78vh;object-fit:contain;background:#000}.hint{color:#aab1ca;font-size:14px;padding:12px}</style></head><body><header>FAVOUR CAST · LIVE SCREEN</header><img src="/stream.mjpg"><div class="hint">Live screen from your phone · Keep both devices on the same Wi-Fi</div></body></html>"""
                     val bytes = html.toByteArray()
                     out.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
