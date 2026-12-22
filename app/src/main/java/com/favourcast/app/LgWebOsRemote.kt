@@ -21,7 +21,7 @@ object LgWebOsRemote {
         val request = Request.Builder().url("ws://$address:3000").build()
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                val register = """{"type":"register","payload":{"forcePairing":false,"pairingType":"PROMPT","manifest":{"manifestVersion":1,"appVersion":"1.0","signed":{"created":"2026-01-01"," appId":"com.favourcast.app","vendorId":"com.favourcast","localizedAppNames":{"":"Favour Cast"},"localizedVendorNames":{"":"Favour Cast"},"permissions":["LAUNCH","CONTROL_AUDIO","READ_RUNNING_APPS"]},"permissions":["LAUNCH","CONTROL_AUDIO","READ_RUNNING_APPS"]}}}"""
+                val register = """{"type":"register","payload":{"forcePairing":false,"pairingType":"PROMPT","manifest":{"manifestVersion":1,"appVersion":"1.0","signed":{"created":"2026-01-01","appId":"com.favourcast.app","vendorId":"com.favourcast","localizedAppNames":{"":"Favour Cast"},"localizedVendorNames":{"":"Favour Cast"},"permissions":["LAUNCH","CONTROL_AUDIO","READ_RUNNING_APPS"]},"permissions":["LAUNCH","CONTROL_AUDIO","READ_RUNNING_APPS"]}}}"""
                 webSocket.send(register)
             }
 
